@@ -1,11 +1,50 @@
 import { defineBackground } from '#imports';
 import { Client } from '~/Client';
 import { Logger, LogStorage } from '~/logger';
-import { getOptions, DefaultOptions, DownloaderType } from '~/store';
+import { NotificationPrefix, showCompletionNotification } from '~/notifications';
+import { getOptions, DefaultOptions, DownloaderType, watchOptions } from '~/store';
 import { setMenuIcon } from '~/utils';
+// Chrome won't run alarms more often than every 30 seconds
+const MIN_ALARM_SECONDS = 30;
+const REFRESH_ALARM = 'refresh';
+/**
+ * Schedule an alarm to refresh the queue. The client's own timer stops when the
+ * service worker is stopped (MV3 does that after ~30s idle); alarms wake it, so
+ * queue status and completion notifications keep going.
+ * @param {number} [refreshRate] Seconds, defaults to the RefreshRate option
+ */
+async function scheduleRefreshAlarm(refreshRate) {
+  refreshRate ??= (await getOptions()).RefreshRate;
+  const seconds = Math.max(refreshRate || DefaultOptions.RefreshRate, MIN_ALARM_SECONDS);
+  // Replaces any existing alarm of the same name
+  await browser.alarms.create(REFRESH_ALARM, {
+    delayInMinutes: seconds / 60,
+    periodInMinutes: seconds / 60,
+  });
+}
 export default defineBackground(() => {
   const logger = new Logger('Background');
   logger.debug(`Background running ${browser.runtime.id}`);
+
+  // Listen first thing, so the alarm that woke the service worker is handled
+  browser.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name !== REFRESH_ALARM) return;
+    // Waking up starts the client, which refreshes; skip if that just happened
+    Client.getInstance().refreshIfStale(5000);
+  });
+
+  // Recreate the alarm only when missing, so restarts don't keep pushing it back
+  browser.alarms.get(REFRESH_ALARM).then((alarm) => {
+    if (!alarm) scheduleRefreshAlarm();
+  });
+
+  // Apply refresh rate changes to the timer and the alarm
+  watchOptions({
+    RefreshRate(newValue) {
+      Client.getInstance().start();
+      scheduleRefreshAlarm(newValue);
+    },
+  });
 
   // Handle commands
   browser.commands.onCommand.addListener((command, tab) => {
@@ -114,6 +153,22 @@ export default defineBackground(() => {
       );
     } else {
       setMenuIcon('inactive', client.status);
+    }
+  });
+
+  // Show a browser notification when a download completes or fails
+  Client.getInstance().addCompletionListener(async (item, success) => {
+    const { EnableNotifications } = await getOptions();
+    if (!EnableNotifications) return;
+    const notificationId = await showCompletionNotification(item, success);
+    logger.debug(`Notification: ${notificationId}`, item, success);
+  });
+
+  // Clicking a notification opens the downloader's web UI
+  browser.notifications.onClicked.addListener((notificationId) => {
+    if (notificationId.startsWith(NotificationPrefix)) {
+      Client.getInstance().openWebUI();
+      browser.notifications.clear(notificationId);
     }
   });
 });

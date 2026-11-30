@@ -2,7 +2,7 @@ import { defineContentScript } from '#imports';
 import { Content } from '~/Content';
 import '~/assets/content.css';
 export default defineContentScript({
-  matches: ['*://*.animetosho.org/*'],
+  matches: ['*://*.animetosho.net/*'],
   main(ctx) {
     new AnimeToshoContent(ctx);
   },
@@ -13,7 +13,7 @@ class AnimeToshoContent extends Content {
   }
 
   initializeLinks = () => {
-    for (const el of document.querySelectorAll('a[href*="/nzbs/"]')) {
+    for (const el of document.querySelectorAll('a[href*="/nzb/"]')) {
       const a = el;
       const url = a.href.replace(/\.gz$/, '');
       const link = this.createAddUrlLink({

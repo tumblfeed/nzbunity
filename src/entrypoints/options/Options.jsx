@@ -13,12 +13,12 @@ import {
   setActiveDownloader,
   getActiveDownloader,
 } from '~/store';
+import { showTestNotification } from '~/notifications';
 import DownloaderForm from './DownloaderForm';
 import { HelpText } from './help';
 import './Options.css';
 function Options() {
-  // Hook kept for its polling subscription; this component renders no log output.
-  useLogger('Options');
+  const logger = useLogger('Options');
   const [options, setOptions] = useOptions();
   const downloaderNames = () => Object.keys(options?.Downloaders || {});
   const [currentDownloader, setCurrentDownloader] = useState(null);
@@ -248,8 +248,7 @@ function Options() {
           </select>
         </div>
 
-        {/* Currently does nothing, so let's not show it
-        <div>
+        <div className="with-action">
           <label>
             <input
               type="checkbox"
@@ -257,10 +256,21 @@ function Options() {
               checked={options?.EnableNotifications ?? DefaultOptions.EnableNotifications}
               onChange={(e) => setOptions({ EnableNotifications: e.target.checked })}
             />
-            Enable Notifications
+            Show a browser notification when a download completes or fails
           </label>
+          <button
+            disabled={
+              !(options?.EnableNotifications ?? DefaultOptions.EnableNotifications)
+            }
+            onClick={() =>
+              showTestNotification().catch((err) =>
+                logger.error('Test notification failed', err),
+              )
+            }
+          >
+            Test
+          </button>
         </div>
-        */}
 
         <div>
           <label>

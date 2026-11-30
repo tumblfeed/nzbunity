@@ -86,9 +86,43 @@ export class SABnzbd extends Downloader {
     return res;
   }
 
-  /** @returns {Promise<NZBQueueItem[]>} */
-  async getHistory() {
-    return [];
+  /**
+   * @param {Object<string, unknown>} [options] Extra params for the history call
+   * @returns {Promise<NZBQueueItem[]>}
+   */
+  async getHistory(options = {}) {
+    // See https://sabnzbd.org/wiki/advanced/api#history
+    const nzbResult = await this.call('history', { limit: 25, ...options });
+    if (!nzbResult.success) return [];
+    const result = nzbResult.result;
+    const slots = result.slots ?? [];
+    return slots.map((slot) => {
+      const sizeBytes = Math.floor(Number(slot.bytes) || 0);
+      // Jobs move to history as soon as they finish downloading, then go through
+      // post-processing (Queued, Verifying, Repairing, Extracting, Moving, Running)
+      // before ending up 'Completed' or 'Failed'. Only those two are final.
+      const status = /^completed$/i.test(slot.status)
+        ? 'Completed'
+        : /^failed$/i.test(slot.status)
+          ? 'Failed'
+          : ucFirst(slot.status ?? '');
+      const message =
+        status === 'Failed' ? slot.fail_message?.trim() || undefined : undefined;
+      return {
+        ...DefaultNZBQueueItem,
+        id: slot.nzo_id,
+        status,
+        name: slot.name,
+        category: slot.category,
+        size: humanSize(sizeBytes),
+        sizeBytes,
+        sizeRemaining: humanSize(0),
+        sizeRemainingBytes: 0,
+        timeRemaining: '∞',
+        percentage: 100,
+        message,
+      };
+    });
   }
 
   /** @returns {Promise<NZBQueue>} */

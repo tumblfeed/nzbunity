@@ -10,6 +10,23 @@ import {
 import { simplifyCategory } from '~/utils';
 import { Logger } from '~/logger';
 const logger = new Logger('Client');
+// Completion tracking state, kept in session storage so it survives the MV3
+// service worker being stopped and restarted between refreshes.
+const COMPLETION_STATE_KEY = 'CompletionState';
+// How many refreshes an item that left the queue can be missing from history
+// before we give up on it (eg. it was deleted, which SABnzbd keeps no record of).
+const MAX_MISSING_CHECKS = 10;
+// How many notified ids to remember, to avoid notifying the same item twice.
+const MAX_NOTIFIED_IDS = 100;
+/**
+ * @typedef {Object} CompletionState
+ * @property {string} downloader Identifies the downloader the ids belong to
+ * @property {string[]} queueIds Queue item ids seen on the last refresh
+ * @property {Object<string, number>} pending Items that left the queue but have no
+ *   final status yet, id => times missing from history
+ * @property {string[]} notified Recently notified ids, newest last
+ */
+/** @typedef {(item: NZBQueueItem, success: boolean) => void} CompletionListener */
 export const downloaders = {
   [DownloaderType.SABnzbd]: SABnzbd,
   [DownloaderType.NZBGet]: NZBGet,
@@ -47,6 +64,12 @@ export class Client {
   _interval = 0;
   _listeners = [];
   _refreshing = false;
+  _lastRefreshAt = 0; // When the last refresh started (ms)
+  /** @type {CompletionListener[]} */
+  _completionListeners = [];
+  /** @type {CompletionState | undefined} In-memory copy of the stored state */
+  _completionState;
+  _completionCheck = Promise.resolve(); // Serializes completion checks
 
   /** @param {boolean} [autoStart] */
   constructor(autoStart = true) {
@@ -102,7 +125,15 @@ export class Client {
    */
   async refresh() {
     this._refreshing = true;
-    this._queue = await (await this.getDownloader())?.getQueue();
+    this._lastRefreshAt = Date.now();
+    const downloader = await this.getDownloader();
+    const queue = await downloader?.getQueue();
+    this._queue = queue;
+    // Run checks one at a time, so overlapping refreshes don't notify twice
+    this._completionCheck = this._completionCheck
+      .then(() => this.checkCompletions(downloader, queue))
+      .catch((err) => logger.error('Completion check failed', err));
+    await this._completionCheck;
     this.onRefresh();
     setTimeout(() => (this._refreshing = false), 500); // Actual refresh is too fast, so delay
   }
@@ -111,13 +142,117 @@ export class Client {
     return this._refreshing;
   }
 
+  /**
+   * Refresh unless one started within `maxAgeMs`, eg. for a wake-up alarm that
+   * may fire just after the timer (or startup) already refreshed.
+   * @param {number} maxAgeMs
+   */
+  async refreshIfStale(maxAgeMs) {
+    if (Date.now() - this._lastRefreshAt < maxAgeMs) return;
+    await this.refresh();
+  }
+
+  /**
+   * Compare the queue against the one from the previous refresh to find items
+   * that left it, then look those up in the downloader's history and notify
+   * completion listeners once each has a final status (Completed or Failed).
+   *
+   * Only runs while there are completion listeners, so clients that don't
+   * notify (eg. the popup) leave the shared tracking state alone.
+   * @param {Downloader} [downloader]
+   * @param {NZBQueue} [queue]
+   */
+  async checkCompletions(downloader, queue) {
+    if (!downloader || !this._completionListeners.length) return;
+    // A failed queue fetch comes back as an empty queue; don't mistake that
+    // for every item finishing at once.
+    if (!queue || queue.status === 'Error') return;
+    const key = `${downloader.options.Type}|${downloader.options.ApiUrl}`;
+    const queueIds = queue.queue.map((item) => item.id);
+    const state = await this.loadCompletionState();
+
+    // First refresh for this downloader (or just switched downloaders): start
+    // tracking, but don't notify for things that finished before we watched.
+    if (state?.downloader !== key) {
+      await this.saveCompletionState({
+        downloader: key,
+        queueIds,
+        pending: {},
+        notified: [],
+      });
+      return;
+    }
+    const current = new Set(queueIds);
+    const pending = { ...state.pending };
+    const notified = [...state.notified];
+    for (const id of state.queueIds) {
+      if (!current.has(id) && !(id in pending)) pending[id] = 0;
+    }
+    // An item back in the queue (eg. retried) is no longer finished
+    for (const id of Object.keys(pending)) {
+      if (current.has(id)) delete pending[id];
+    }
+    if (Object.keys(pending).length) {
+      const history = await downloader.getHistory().catch(() => []);
+      for (const id of Object.keys(pending)) {
+        const item = history.find((h) => h.id === id);
+        if (!item) {
+          // Not in history (yet); give up after a while
+          if (++pending[id] >= MAX_MISSING_CHECKS) delete pending[id];
+          continue;
+        }
+        pending[id] = 0;
+        switch (item.status) {
+          case 'Completed':
+          case 'Failed':
+            delete pending[id];
+            if (!notified.includes(id)) {
+              notified.push(id);
+              this.onCompletion(item, item.status === 'Completed');
+            }
+            break;
+          case 'Deleted':
+            // Removed by the user or the downloader, nothing to tell anyone
+            delete pending[id];
+            break;
+          default:
+          // Still post-processing (verifying, repairing, extracting...), check again next time
+        }
+      }
+    }
+    await this.saveCompletionState({
+      downloader: key,
+      queueIds,
+      pending,
+      notified: notified.slice(-MAX_NOTIFIED_IDS),
+    });
+  }
+
+  /** @returns {Promise<CompletionState | undefined>} */
+  async loadCompletionState() {
+    if (!this._completionState && browser.storage?.session) {
+      const stored = await browser.storage.session.get(COMPLETION_STATE_KEY);
+      this._completionState = stored[COMPLETION_STATE_KEY];
+    }
+    return this._completionState;
+  }
+
+  /** @param {CompletionState} state */
+  async saveCompletionState(state) {
+    this._completionState = state;
+    // Falls back to memory only where session storage is unavailable
+    await browser.storage?.session?.set({ [COMPLETION_STATE_KEY]: state });
+  }
+
   /** @param {number} [overrideInterval] */
   async start(overrideInterval) {
     console.debug(`[Client] Starting refresh timer on ${globalThis.location.href}`);
 
-    // TODO: Switch to alarms
-    // Stop any existing interval
+    // Stop any existing interval. Note the timer only runs while this context is
+    // alive; the background also schedules an alarm to wake it (see background.js)
     this.stop();
+    // Starting counts as refreshing, so a wake-up alarm doesn't refresh again
+    this._lastRefreshAt = Date.now();
     if (overrideInterval) {
       // Use the override interval if provided
       this._interval = overrideInterval;
@@ -150,6 +285,25 @@ export class Client {
 
   onRefresh() {
     this._listeners.forEach((l) => l(this));
+  }
+
+  // Completion listeners (fired when a queue item finishes downloading)
+  /** @param {CompletionListener} listener */
+  addCompletionListener(listener) {
+    this._completionListeners.push(listener);
+  }
+
+  /** @param {CompletionListener} listener */
+  removeCompletionListener(listener) {
+    this._completionListeners = this._completionListeners.filter((l) => l !== listener);
+  }
+
+  /**
+   * @param {NZBQueueItem} item
+   * @param {boolean} success
+   */
+  onCompletion(item, success) {
+    this._completionListeners.forEach((l) => l(item, success));
   }
 
   // Queue properties (call refresh to update)
@@ -212,7 +366,13 @@ export class Client {
       url = this._syncDownloader?.options.ApiUrl || '';
       url = url.replace(/\/(api|jsonrpc).*$/, '');
     }
-    if (url) globalThis.open(url, '_blank');
+    if (!url) return;
+    // MV3 service workers have no window.open
+    if (browser.tabs?.create) {
+      browser.tabs.create({ url });
+    } else {
+      globalThis.open(url, '_blank');
+    }
   }
 
   /**

@@ -9,6 +9,9 @@ export default defineContentScript({
   },
 });
 class NZBFinderContent extends Content {
+  /** @type {WeakSet<HTMLAnchorElement>} */
+  initializedListLinks = new WeakSet();
+
   get id() {
     return 'nzbfinder';
   }
@@ -117,17 +120,19 @@ class NZBFinderContent extends Content {
     }
   };
 
-  initializeListLinks = () => {
-    this.debug(`[NZB Unity] initializeListLinks()`);
-
+  /**
+   * Create direct download links on individual items within `root`.
+   * @param {ParentNode} root
+   */
+  initializeListDownloadLinks(root) {
     // V5
-    // Create direct download links on individual items
-    for (const el of document.querySelectorAll('a[href*="/getnzb?id="]')) {
-      const a = el;
+    for (const a of root.querySelectorAll('a[href*="/getnzb?id="]')) {
+      if (this.initializedListLinks.has(a)) continue;
       const [, id] = a.getAttribute('href')?.match(/\/getnzb\?id=([\w-]+)/i) ?? [];
       if (!id) continue;
       const url = this.getNzbUrl(id);
       let category = this.getCategory(a);
+      this.initializedListLinks.add(a);
       if (this.replaceLinks) {
         this.bindAddUrl(a, url, category);
         continue;
@@ -147,7 +152,26 @@ class NZBFinderContent extends Content {
         link.classList.add('align-bottom', 'h-full');
       }
       a.insertAdjacentElement('beforebegin', link);
+      this.initializedListLinks.add(link);
     }
+  }
+
+  initializeListLinks = () => {
+    this.debug(`[NZB Unity] initializeListLinks()`);
+    // Series pages render an episode's releases when it is expanded
+    if (/^\/series\/\d+\/?$/.test(window.location.pathname)) {
+      this.ctx.addEventListener(
+        document,
+        'nzbfinder:viewseries:releases-rendered',
+        (event) => {
+          const panel = event.target;
+          if (panel instanceof HTMLElement && panel.closest('[data-series-episode]')) {
+            this.initializeListDownloadLinks(panel);
+          }
+        },
+      );
+    }
+    this.initializeListDownloadLinks(document);
 
     // Create download all buttons
     for (const el of document.querySelectorAll('#multidownload')) {

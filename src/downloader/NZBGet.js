@@ -2,6 +2,41 @@ import { request, humanSeconds, humanSize, Kilobyte, Megabyte, ucFirst } from '~
 import { Downloader, DefaultNZBQueue, DefaultNZBQueueItem, NZBPriority } from '.';
 
 /** @typedef {NZBResult & { version?: string }} NZBGetResult */
+// NZBGet reports history status as a combined code like 'FAILURE/PAR' or
+// 'WARNING/DAMAGED'. Map the reason half to something readable for notifications.
+// See https://nzbget.com/documentation/api/#status-codes
+const NZBGET_STATUS_REASONS = {
+  PAR: 'Par verification failed',
+  UNPACK: 'Unpacking failed',
+  MOVE: 'Could not move files to the destination folder',
+  HEALTH: 'Download health check failed',
+  SPACE: 'Not enough disk space',
+  PASSWORD: 'Archive is password protected',
+  DAMAGED: 'Downloaded files are damaged',
+  REPAIRABLE: 'Files are damaged but repairable',
+  SCAN: 'NZB file could not be read',
+  FETCH: 'NZB file could not be fetched',
+  BAD: 'Marked as bad',
+};
+// Warnings that don't mean the download itself went wrong
+const NZBGET_OK_WARNINGS = ['SCRIPT'];
+/**
+ * @param {string} rawStatus
+ * @returns {{ status: string, message?: string }}
+ */
+function describeNzbgetHistoryStatus(rawStatus) {
+  const [kind = '', reason = ''] = rawStatus.toUpperCase().split('/');
+  if (kind === 'SUCCESS') return { status: 'Completed' };
+  // Deleted manually, or as a duplicate; not something to notify about
+  if (kind === 'DELETED') return { status: 'Deleted' };
+  if (kind === 'WARNING' && NZBGET_OK_WARNINGS.includes(reason)) {
+    return { status: 'Completed' };
+  }
+  const message = reason
+    ? (NZBGET_STATUS_REASONS[reason] ?? `${ucFirst(kind)}: ${reason}`)
+    : ucFirst(kind) || undefined;
+  return { status: 'Failed', message };
+}
 export class NZBGet extends Downloader {
   /** @param {string} url */
   static generateApiUrlSuggestions(url) {
@@ -83,7 +118,30 @@ export class NZBGet extends Downloader {
 
   /** @returns {Promise<NZBQueueItem[]>} */
   async getHistory() {
-    return [];
+    // See https://nzbget.com/api/method/history
+    // param: whether to include hidden (duplicate) history items
+    const nzbResult = await this.call('history', [false]);
+    if (!nzbResult.success) return [];
+    const slots = nzbResult.result ?? [];
+    return slots.map((slot) => {
+      const sizeBytes = Math.floor((slot['FileSizeMB'] || 0) * Megabyte);
+      const rawStatus = String(slot['Status'] ?? '');
+      const { status, message } = describeNzbgetHistoryStatus(rawStatus);
+      return {
+        ...DefaultNZBQueueItem,
+        id: String(slot['NZBID']),
+        status,
+        name: slot['NZBNicename'] ?? slot['Name'],
+        category: slot['Category'],
+        size: humanSize(sizeBytes),
+        sizeBytes,
+        sizeRemaining: humanSize(0),
+        sizeRemainingBytes: 0,
+        timeRemaining: '∞',
+        percentage: 100,
+        message,
+      };
+    });
   }
 
   /** @returns {Promise<NZBQueue>} */

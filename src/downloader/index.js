@@ -92,6 +92,8 @@ export const NZBPostProcessing = {
  * @property {number} sizeRemainingBytes
  * @property {string} timeRemaining
  * @property {number} percentage
+ * @property {string} [message] Optional detail set by getHistory(), eg. the reason a
+ *   download failed. Not populated by getQueue(), active items don't have one yet.
  */
 
 export const DefaultNZBQueue = {
