@@ -89,7 +89,8 @@ export const DefaultDownloaderOptions = {
 // The keys match the names of entrypoints/*.content.js
 export const DefaultIndexers = {
   abnzb: { Display: 'abNZB', Enabled: true },
-  althub: { Display: 'altHUB', Enabled: true },
+  // ApiKey: the site hides the key from its pages, so the user pastes it into options
+  althub: { Display: 'altHUB', Enabled: true, ApiKey: '' },
   amenzb: { Display: 'ameNZB', Enabled: true },
   animetosho: { Display: 'AnimeTosho', Enabled: true },
   aninzb: { Display: 'aniNZB', Enabled: true },

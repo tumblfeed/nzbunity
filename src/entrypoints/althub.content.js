@@ -20,22 +20,25 @@ class AlthubContent extends Content {
     return ['uid', 'apikey'];
   }
 
-  get uid() {
-    const [, uid] =
-      document
-        .querySelector('head link[href^="/rss"]')
-        ?.getAttribute('href')
-        ?.match(/i=([0-9]+)/) ?? [];
-    return uid ?? '';
-  }
-
-  get apikey() {
-    const [, apikey] =
-      document
-        .querySelector('head link[href^="/rss"]')
-        ?.getAttribute('href')
-        ?.match(/r=([a-z0-9]+)/) ?? [];
-    return apikey ?? '';
+  /**
+   * altHUB no longer puts the RSS link (with i= and r=) in the page head. The user
+   * id is in an inline script now, and the API key only shows after the user
+   * confirms on the site, so it comes from options (see Content.apikey).
+   */
+  readCredentials() {
+    for (const script of document.querySelectorAll('script:not([src])')) {
+      const [, uid] = script.textContent?.match(/\bUID\s*=\s*["'](\d+)["']/) ?? [];
+      if (uid) {
+        this._uid = uid;
+        break;
+      }
+    }
+    // Older layout: both in the RSS link in the head
+    const rss = document.querySelector('head link[href^="/rss"]')?.getAttribute('href');
+    if (rss) {
+      this._uid ||= rss.match(/i=([0-9]+)/)?.[1] ?? '';
+      this._apikey ||= rss.match(/r=([a-z0-9]+)/)?.[1] ?? '';
+    }
   }
 
   getNzbUrl(id) {
@@ -43,10 +46,12 @@ class AlthubContent extends Content {
   }
 
   async ready() {
+    this.readCredentials();
     // warn on missing parms
     this.debug(`[NZB Unity] ready()`, { uid: this.uid, apikey: this.apikey });
     if (!this.uid) console.warn(`[NZB Unity] Unable to find username`);
-    if (!this.apikey) console.warn(`[NZB Unity] Unable to find apikey`);
+    if (!this.apikey)
+      console.warn(`[NZB Unity] No API key; set one in NZB Unity options`);
   }
 
   initializeLinks = () => {

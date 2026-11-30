@@ -12,9 +12,11 @@ import {
   setDownloaders,
   setActiveDownloader,
   getActiveDownloader,
+  getOptions as getStoredOptions,
 } from '~/store';
 import { showTestNotification } from '~/notifications';
 import DownloaderForm from './DownloaderForm';
+import IndexerApiKey from './IndexerApiKey';
 import { HelpText } from './help';
 import './Options.css';
 function Options() {
@@ -64,6 +66,13 @@ function Options() {
     const indexers = options.Indexers;
     indexers[name] = indexer;
     setOptions({ Indexers: indexers });
+  };
+
+  // Change some settings of one indexer, on top of what's stored now (not what
+  // was rendered), so a delayed save can't undo another change
+  const updateIndexer = async (name, changes) => {
+    const { Indexers } = await getStoredOptions();
+    setOptions({ Indexers: { ...Indexers, [name]: { ...Indexers[name], ...changes } } });
   };
 
   const resetOptions = async () => {
@@ -161,6 +170,17 @@ function Options() {
                     />
                     {typeof indexer.Display === 'string' ? indexer.Display : name}
                   </label>
+                  {'ApiKey' in indexer && (
+                    <IndexerApiKey
+                      name={name}
+                      display={
+                        typeof indexer.Display === 'string' ? indexer.Display : name
+                      }
+                      value={indexer.ApiKey}
+                      enabled={indexer.Enabled ?? options?.IndexerEnabled ?? false}
+                      onSave={(ApiKey) => updateIndexer(name, { ApiKey })}
+                    />
+                  )}
                 </li>
               ))}
           </ul>

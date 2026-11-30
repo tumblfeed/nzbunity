@@ -10,7 +10,7 @@ const ctx = {
 
 class TestContent extends Content {
   get id() {
-    return 'althub'; // Any key in DefaultIndexers
+    return 'abnzb'; // A key in DefaultIndexers, with no API key setting
   }
 
   get requiredCredentials() {
@@ -22,8 +22,15 @@ class TestContent extends Content {
   }
 }
 
-function makeContent({ uid = '', apikey = '' } = {}) {
-  const content = new TestContent(ctx);
+// A site that takes a pasted API key (DefaultIndexers has ApiKey for it)
+class PastedKeyContent extends TestContent {
+  get id() {
+    return 'althub';
+  }
+}
+
+function makeContent({ uid = '', apikey = '', Class = TestContent } = {}) {
+  const content = new Class(ctx);
   content._uid = uid;
   content._apikey = apikey;
   return content;
@@ -80,6 +87,27 @@ describe('Content credential guard', () => {
 
     expect(send).toHaveBeenCalledOnce();
     expect(res).toEqual({ success: true });
+  });
+
+  it('prefers an API key saved in options over one found on the page', () => {
+    const content = makeContent({ uid: '1', apikey: 'from-page' });
+    content.indexerOptions = { Display: 'altHUB', Enabled: true, ApiKey: 'from-options' };
+    expect(content.apikey).toBe('from-options');
+
+    content.indexerOptions.ApiKey = '';
+    expect(content.apikey).toBe('from-page');
+  });
+
+  it('points to the options page when a site takes a pasted key', async () => {
+    vi.spyOn(browser.runtime, 'sendMessage');
+    const content = makeContent({ uid: '1', Class: PastedKeyContent });
+    content.indexerOptions = { Display: 'altHUB', Enabled: true, ApiKey: '' };
+
+    await content.addUrl(content.getNzbUrl('x'));
+
+    expect(document.querySelector('.NZBUnityToast')?.textContent).toContain(
+      'API key in the NZB Unity options',
+    );
   });
 
   it('marks a bulk add as failed when any add fails', async () => {

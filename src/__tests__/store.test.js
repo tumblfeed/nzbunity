@@ -231,6 +231,15 @@ describe('indexers', () => {
     expect(merged.abnzb).toEqual({ ...DefaultIndexers.abnzb, Enabled: false });
   });
 
+  it('keeps a pasted API key only for sites that have the setting', () => {
+    const merged = mergeIndexers({
+      althub: { Display: 'altHUB', Enabled: true, ApiKey: 'secret' },
+      abnzb: { Display: 'abNZB', Enabled: true, ApiKey: 'stray' },
+    });
+    expect(merged.althub.ApiKey).toBe('secret');
+    expect(merged.abnzb).not.toHaveProperty('ApiKey');
+  });
+
   it('does not share objects with the defaults', () => {
     const merged = mergeIndexers();
     merged.abnzb.Enabled = false;

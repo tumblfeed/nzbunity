@@ -227,6 +227,27 @@ section > div:has(label + select) {
       }
     }
   }
+
+  /* Per-site API key, indented under the site's checkbox */
+  .indexer-apikey {
+    margin: 0.25rem 0 0.75rem 2rem;
+
+    > div.with-action {
+      flex-wrap: nowrap;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      max-width: 24rem;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      font-size: var(--font-size-sm);
+      opacity: 0.8;
+    }
+  }
 }
 
 @media (min-width: 576px) {

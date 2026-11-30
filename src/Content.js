@@ -67,8 +67,9 @@ export class Content {
 
   _apikey = '';
 
+  /** A key the user saved in options wins over one found on the page */
   get apikey() {
-    return this._apikey;
+    return this.indexerOptions?.ApiKey || this._apikey;
   }
 
   _apiurl = '';
@@ -337,12 +338,16 @@ export class Content {
       const labels = missing.map((name) => (name === 'uid' ? 'user ID' : 'API key'));
       const error = `Unable to find your ${labels.join(' and ')} for ${this.name}`;
       console.warn(`[NZB Unity] ${error}, not sending ${url}`);
+      // Sites where the user pastes the key in get pointed at the options page
+      const keyInOptions =
+        missing.includes('apikey') && 'ApiKey' in (DefaultIndexers[this.id] ?? {});
+      const hint = keyInOptions
+        ? `Add your ${this.name} API key in the NZB Unity options.`
+        : "Check that you're logged in; if you are, the site may have changed.";
       // One message per batch, eg. "Download selected" adds several at once
       if (Date.now() - this._credentialsToastAt > 5000) {
         this._credentialsToastAt = Date.now();
-        this.toast(
-          `NZB Unity: ${error}. Check that you're logged in; if you are, the site may have changed.`,
-        );
+        this.toast(`NZB Unity: ${error}. ${hint}`);
       }
       return { success: false, error };
     }
