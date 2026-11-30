@@ -34,8 +34,9 @@ export default defineConfig({
       },
       'activate-newznab': {
         description: 'Add 1-click actions to the current Newznab page',
+        // Not Alt+Shift+N: Chrome now uses that for Split View (#153)
         suggested_key: {
-          default: 'Alt+Shift+N',
+          default: 'Alt+Shift+Z',
         },
       },
     },
