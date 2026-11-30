@@ -43,13 +43,15 @@ To get started, click the "Create" button, and fill in the details.
 
 ### Other Options
 
-- 1-Click Download Providers -- Enable 1-Click features for the given site. This feature modifies most list and detail pages on those sites and presents a direct download button. If the site you use is not listed, NZB download interception will work on any site that does not require an API key or authentication to download NZB files directly.
+- 1-Click Download Providers -- Enable 1-Click features for the given site. This feature modifies most list and detail pages on those sites and presents a direct download button.
+  - Some sites (currently altHUB) no longer show your API key on their pages, so they have an API key field here. Reveal the key on the site's profile page and paste it in.
+  - For other Newznab sites, 1-Click can be activated on the current page with a keyboard shortcut, Alt+Shift+Z by default (change it in your browser's extension shortcut settings).
 - Ignore Categories -- NZB Unity will not send categories to the download client.
 - Simplify Category Names -- Converts category names that contain group and subgroup into just the group name (eg, "Movies > HD" becomes "movies").
 - Default Category -- If no category name can be determined for a particular NZB (either by the site or by category override), this category will be used.
 - Replace Links -- Will replace native download links on most 1-Click supported sites instead of adding a separate button.
-- Refresh Rate -- The toolbar popup is refreshed by polling the server at this specified interval. Default is 15 seconds.
-- Enable Notifications -- Shows a browser notification when an NZB was successfully sent to the server (but not necessarily successfully started downloading). Currently off by default, as it's of limited use at the moment.
+- Refresh Rate -- How often the queue is polled from the server, for the toolbar icon, popup and notifications. Default is 15 seconds. While the browser has the extension idle, polling continues at least every 30 seconds.
+- Enable Notifications -- Shows a browser notification when a download completes or fails (after post-processing), with the reason for a failure when the server gives one. Clicking a notification opens the server's web UI. Off by default; use the Test button next to the option to check that your browser and system allow the notifications.
 
 - Reset -- Deletes all profiles and sets all options to their defaults.
 

@@ -210,7 +210,7 @@ function Options() {
           </p>
           <p>
             The following Newznab sites will be automatically enabled with the 1-click
-            Newznab prodile: <strong>NZBPlanet</strong>.
+            Newznab profile: <strong>NZBPlanet</strong>.
           </p>
         </div>
       </section>
