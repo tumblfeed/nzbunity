@@ -316,6 +316,10 @@ Verification for this step:
 - **Drop unused permissions** `webRequest` and `activeTab`: nothing in `src/` uses either (checked 2026-11-30). Store reviewers ask about unused permissions.
 - **Remove NZBGeek's dead "downloaded" icon block** (`nzbgeek.content.js`, the `nzb.success` listener): current list pages have no `details` link to prepend to, and `pics/downloaded.png` didn't load. `omgwtfnzbs.content.js` has the same pattern; check it on a live page before removing it.
 - **Add a CI workflow** running `check`, `lint`, `format:check`, `test` (the docker-dependent suites need the §4.6 services, or skip them in CI) and both builds. Today the gates only run by hand.
+- **Clear the Dependabot alerts** (https://github.com/tumblfeed/nzbunity/security/dependabot). `gh` can't list them without the `admin:repo_hook` scope, so this list comes from `npm audit` on the 2.2.0 lockfile (2026-11-30): 5 findings, 1 high and 4 moderate, **all in dev dependencies**. None reach the shipped extension, whose only runtime deps are `react`, `react-dom`, `react-icons` and `react-tooltip`.
+  - `happy-dom` 17.0.0–21.0.3, **high** (GHSA-834v-8h66-3h79, host code execution through an unsanitized import alias). It's the vitest DOM environment, so the risk is to whoever runs the tests.
+  - `minimatch` 7.0.0–11.0.0, moderate (GHSA-g3hv-75wg-m249, ReDoS), pulled in through `eslint` / `@eslint/config-array` / `eslint-plugin-import-x`.
+  - `npm audit` reports a non-major fix for each. Try `npm audit fix`, then run the full gate set; if it won't resolve them, bump `happy-dom` and `eslint`/`eslint-plugin-import-x` directly (M8 style, one commit per tier). Afterwards, check the Dependabot page itself, which may list alerts `npm audit` doesn't.
 - Small: remove the commented-out `// console.log('onMessage', ...)` in `background.js`.
 
 ## 4. Verification playbook
