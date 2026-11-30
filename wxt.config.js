@@ -6,6 +6,11 @@ export default defineConfig({
   // Emits .wxt/eslint-auto-imports.json so eslint.config.js can declare the
   // WXT auto-import globals instead of hand-maintaining a stale list.
   imports: { eslintrc: { enabled: true } },
+  zip: {
+    // Docker test fixtures (downloader configs and downloads) aren't needed to
+    // build the extension; keep them out of the store source zip.
+    excludeSources: ['test/**'],
+  },
   manifest: {
     permissions: [
       // "<all_urls>",
