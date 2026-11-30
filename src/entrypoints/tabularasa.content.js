@@ -28,7 +28,7 @@ class TabulaRasaContent extends Content {
       console.warn(`[NZB Unity] Unable to load profile page`);
       return false;
     }
-    [, , this._apikey] = this.profileContent.match(/api_token=([a-f0-9]+)/i) || [];
+    [, this._apikey] = this.profileContent.match(/api_token=([a-f0-9]+)/i) || [];
 
     // warn on missing parms
     this.debug(`[NZB Unity] ready()`, { apikey: this.apikey });
