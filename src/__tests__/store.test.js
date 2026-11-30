@@ -16,6 +16,8 @@ import {
   getDownloaderCount,
   getDefaultDownloader,
   getIndexers,
+  updateIndexers,
+  mergeIndexers,
   translateV1,
   migrateV1,
 } from '../store.js';
@@ -202,6 +204,37 @@ describe('indexers', () => {
     expect(Object.values(indexers).map((p) => p.Display)).toEqual(
       Object.values(DefaultIndexers).map((p) => p.Display),
     );
+  });
+
+  it('keeps the user settings when the version changes', async () => {
+    await storageArea.clear();
+    const indexers = await getIndexers();
+    await setOptions({
+      Indexers: { ...indexers, abnzb: { ...indexers.abnzb, Enabled: false } },
+    });
+    await storageArea.set({ Version: '0.0.1' }); // As written by the previous release
+    await updateIndexers();
+
+    const updated = await getIndexers();
+    expect(updated.abnzb.Enabled).toBe(false);
+    expect(updated.althub.Enabled).toBe(true);
+  });
+
+  it('drops sites that are no longer in the defaults', () => {
+    const merged = mergeIndexers({ gone: { Display: 'Gone', Enabled: true } });
+    expect(merged).not.toHaveProperty('gone');
+    expect(Object.keys(merged)).toEqual(Object.keys(DefaultIndexers));
+  });
+
+  it('takes names from the defaults, not from storage', () => {
+    const merged = mergeIndexers({ abnzb: { Display: 'Old name', Enabled: false } });
+    expect(merged.abnzb).toEqual({ ...DefaultIndexers.abnzb, Enabled: false });
+  });
+
+  it('does not share objects with the defaults', () => {
+    const merged = mergeIndexers();
+    merged.abnzb.Enabled = false;
+    expect(DefaultIndexers.abnzb.Enabled).toBe(true);
   });
 });
 

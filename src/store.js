@@ -29,6 +29,7 @@ export const DownloaderType = {
  * @typedef {Object} IndexerOptions
  * @property {string | boolean} Display
  * @property {boolean} Enabled
+ * @property {string} [ApiKey] For sites that hide the key from pages; the user pastes it in
  */
 
 /**
@@ -236,14 +237,32 @@ export async function updateIndexers() {
     Object.keys(options.Indexers).length === 0 ||
     options.Version !== manifest().version
   ) {
-    const indexers = { ...DefaultIndexers };
-    for (const [key, value] of Object.entries(options.Indexers)) {
-      value.Enabled = options.Indexers[key]?.Enabled ?? value.Enabled;
-    }
-    await setOptions({
-      Indexers: indexers,
-    });
+    await setOptions({ Indexers: mergeIndexers(options.Indexers) });
   }
+}
+
+// Indexer settings the user can change; everything else comes from DefaultIndexers
+const IndexerUserFields = /** @type {const} */ (['Enabled', 'ApiKey']);
+
+/**
+ * The current DefaultIndexers (names, and which settings each site has) with the
+ * user's settings carried over. Sites that are no longer in the defaults are dropped,
+ * and so are settings a site no longer has.
+ * @param {Record<string, Partial<IndexerOptions>>} [stored]
+ * @returns {Record<string, IndexerOptions>}
+ */
+export function mergeIndexers(stored = {}) {
+  return Object.fromEntries(
+    Object.entries(DefaultIndexers).map(([key, defaults]) => {
+      const merged = { ...defaults };
+      for (const field of IndexerUserFields) {
+        if (field in defaults && stored[key]?.[field] !== undefined) {
+          merged[field] = stored[key][field];
+        }
+      }
+      return [key, merged];
+    }),
+  );
 }
 
 export async function resetIndexers() {
