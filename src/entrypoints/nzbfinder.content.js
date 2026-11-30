@@ -89,8 +89,9 @@ class NZBFinderContent extends Content {
       if (!id) continue;
       const url = this.getNzbUrl(id);
       let category = this.getCategory(a);
+      // Skip group links, now /browse/group/<name> (they were /browse/group?...)
       const catLink = document.querySelector(
-        'table a[href*="/browse/"]:not([href*="/browse/group?"])',
+        'table a[href*="/browse/"]:not([href*="/browse/group"])',
       );
       if (catLink) {
         category = catLink.innerText.trim();
