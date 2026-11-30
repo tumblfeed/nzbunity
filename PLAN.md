@@ -359,9 +359,12 @@ npm test    # 5 files, 53 passed / 9 skipped / 1 todo
 docker rm -f nzbunity-test-sab nzbunity-test-nzbget   # tidy up afterwards
 ```
 
-`test/docker/docker-compose.yaml` is not used for this: it sets `network_mode: host`, which makes
-its `ports:` lines no-ops, and it supplies no credentials. Fixing that file is a separate call
-(§7), so the containers above are started directly.
+`test/docker/docker-compose.yaml` is not used for this. When this recipe was written it set
+`network_mode: host`, which made its `ports:` lines no-ops; `main`'s `2696f70` (merged 2026-11-30)
+turned host mode off and renamed the containers `sabnzbd-nzbunity-test` / `nzbget-nzbunity-test`,
+so its 7357/7358 mappings now work. It still supplies no credentials, though, so the api-key and
+NZBGet login edits above are needed either way; switching this recipe over to `npm run compose`
+is not tried yet.
 
 ## 5. Dependency reference (lookups performed 2026-10-19)
 
@@ -408,6 +411,8 @@ tests to a typed flavour, CI/workflow redesign, and any behaviour change not lis
 ---
 
 ## Progress log (append newest first)
+
+- **2026-11-30 — merged `main`'s `2696f70` (test docker compose naming) as `9b5c06b`.** Merged cleanly. With host mode off, 2.2's `# Port mapping does not work in host mode` comments on the `ports:` lines were no longer true, so they're removed, and §4.6's note on why the compose file isn't used is updated in place (container names and ports now fine, credentials still missing). Nothing under `src/` changed.
 
 - **2026-11-30 — merged `main` (`09438c5`) into `2.2` as `ddf74e1`.** Brings #151/#159 (download history, completion notifications with a Test button, refresh alarm so polling survives the MV3 worker stopping), #154 (animetosho.net) and #158 (NZBFinder lazy-loaded episodes). Every change was ported to JS by hand inside the merge, since git mapped main's edits onto the `.js` files as TypeScript conflicts and added `.ts` files that the structure guard rejects: `Client.test`, `SABnzbd.history.test` and `NZBGet.history.test` are now `.js`, and `src/notifications.ts` became `src/notifications.js`. `package.json`/lockfile kept 2.2's (main's only change was the 2.1.4 bump). `Options.jsx` binds `useLogger`'s return again because the Test button logs through it, which closes the M4 owner-gated note about the unused binding. Gates after the merge: `check`, `lint`, `format:check` green; `npm test` 74 passed / 10 failed (the same docker-dependent baseline, plus the 31 ported tests); `build` and `build:firefox` green with 17 content scripts and `alarms` in the manifest. The M9 note that `main` is "one commit ahead" is now out of date: after this merge `main` has nothing `2.2` lacks. Not verified here: the notification and alarm behaviour in a real browser (it was tested on `main` before the merge, not on this branch).
 
