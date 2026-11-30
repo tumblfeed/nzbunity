@@ -71,6 +71,29 @@ describe('SABnzbd.getHistory', () => {
     });
   });
 
+  it('keeps post-processing statuses instead of reporting them as Completed', async () => {
+    const client = new SABnzbd(downloaderOptions);
+    vi.spyOn(client, 'call').mockResolvedValue({
+      success: true,
+      result: {
+        slots: ['Queued', 'Verifying', 'Repairing', 'Extracting', 'Moving', 'Running'].map(
+          (status, i) => ({ nzo_id: `SABnzbd_nzo_${i}`, status, name: 'x', bytes: '0' }),
+        ),
+      },
+    });
+
+    const history = await client.getHistory();
+
+    expect(history.map((h) => h.status)).toEqual([
+      'Queued',
+      'Verifying',
+      'Repairing',
+      'Extracting',
+      'Moving',
+      'Running',
+    ]);
+  });
+
   it('returns an empty array when the call fails', async () => {
     const client = new SABnzbd(downloaderOptions);
     vi.spyOn(client, 'call').mockResolvedValue({ success: false, error: 'Timed out' });

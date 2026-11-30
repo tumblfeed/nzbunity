@@ -66,6 +66,18 @@ section > div:has(> label + select) {
   }
 }
 
+/* An option with a button beside it (eg. Test) */
+section > div.with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+
+  > label {
+    margin: 0;
+  }
+}
+
 section > label:has(> input[type='checkbox']),
 section > div:has(label + input),
 section > div:has(label + select) {

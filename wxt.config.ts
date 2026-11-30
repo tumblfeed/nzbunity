@@ -9,6 +9,7 @@ export default defineConfig({
     permissions: [
       // "<all_urls>",
       'activeTab',
+      'alarms',
       'notifications',
       'scripting',
       'storage',

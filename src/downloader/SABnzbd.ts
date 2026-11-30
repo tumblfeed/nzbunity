@@ -114,9 +114,14 @@ export class SABnzbd extends Downloader {
 
     return slots.map((slot) => {
       const sizeBytes = Math.floor(Number(slot.bytes) || 0);
-      // SABnzbd reports 'Completed' or 'Failed' (amongst in-progress states we
-      // don't expect to see in history), normalize just in case.
-      const status = /fail/i.test(slot.status) ? 'Failed' : 'Completed';
+      // Jobs move to history as soon as they finish downloading, then go through
+      // post-processing (Queued, Verifying, Repairing, Extracting, Moving, Running)
+      // before ending up 'Completed' or 'Failed'. Only those two are final.
+      const status = /^completed$/i.test(slot.status)
+        ? 'Completed'
+        : /^failed$/i.test(slot.status)
+          ? 'Failed'
+          : ucFirst(slot.status ?? '');
       const message = status === 'Failed' ? slot.fail_message?.trim() || undefined : undefined;
 
       return {

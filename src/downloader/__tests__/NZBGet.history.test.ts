@@ -85,6 +85,24 @@ describe('NZBGet.getHistory', () => {
     expect(history[0].message).toBe('Warning: SOMETHING_NEW');
   });
 
+  it.each([
+    ['DELETED/MANUAL', 'Deleted'],
+    ['DELETED/DUPE', 'Deleted'],
+    ['WARNING/SCRIPT', 'Completed'],
+    ['SUCCESS/UNPACK', 'Completed'],
+    ['WARNING/DAMAGED', 'Failed'],
+  ])('maps %s to %s', async (Status, expected) => {
+    const client = new NZBGet(downloaderOptions);
+    vi.spyOn(client, 'call').mockResolvedValue({
+      success: true,
+      result: [{ NZBID: 104, Status, NZBNicename: 'x', FileSizeMB: 1 }],
+    });
+
+    const [item] = await client.getHistory();
+
+    expect(item.status).toBe(expected);
+  });
+
   it('returns an empty array when the call fails', async () => {
     const client = new NZBGet(downloaderOptions);
     vi.spyOn(client, 'call').mockResolvedValue({ success: false, error: 'Timed out' });
