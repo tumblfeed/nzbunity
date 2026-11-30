@@ -230,23 +230,26 @@ section > div:has(label + select) {
 
   /* Per-site API key, indented under the site's checkbox */
   .indexer-apikey {
-    margin: 0.25rem 0 0.75rem 2rem;
+    margin: 0.5rem 0 1rem 2rem;
+  }
 
-    > div.with-action {
-      flex-wrap: nowrap;
-    }
+  /* Label, input and button on one row */
+  .indexer-apikey-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 24rem) auto;
+    align-items: center;
+    column-gap: 0.75rem;
 
     input {
-      flex: 1;
+      width: 100%;
       min-width: 0;
-      max-width: 24rem;
     }
+  }
 
-    p {
-      margin: 0.25rem 0 0;
-      font-size: var(--font-size-sm);
-      opacity: 0.8;
-    }
+  .indexer-apikey p {
+    margin: 0.5rem 0 0;
+    font-size: var(--font-size-sm);
+    opacity: 0.8;
   }
 }
 

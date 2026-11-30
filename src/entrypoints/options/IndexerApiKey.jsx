@@ -20,7 +20,7 @@ export default function IndexerApiKey({ name, display, value, enabled, onSave })
   };
   return (
     <div className="indexer-apikey">
-      <div className="with-action">
+      <div className="indexer-apikey-row">
         <label htmlFor={id}>API key</label>
         <input
           id={id}
