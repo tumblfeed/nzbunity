@@ -302,6 +302,22 @@ Verification for this step:
 
 ---
 
+### M11 — Post-2.2 should-do (AMO validation warnings and release leftovers)
+
+2.2.0 shipped with these (owner's call, 2026-11-30). None block signing today; the first two will. AMO's validator gave 24 warnings, 0 errors on `nzbunity-2.2.0-firefox.zip`.
+
+- **Add `browser_specific_settings.gecko.id` (AMO `MISSING_ADDON_ID`).** "Will become mandatory in the future", and required for MV3 on Firefox. **Use the ID AMO already assigned to the NZB Unity listing** (shown on the listing's Developer Hub page). A new ID would make AMO treat it as a different add-on. Set it for the Firefox build only, e.g. a `manifest: ({ browser }) => ...` function in `wxt.config.js`, so Chrome's manifest doesn't get the key.
+- **Add `browser_specific_settings.gecko.data_collection_permissions` (AMO `MISSING_DATA_COLLECTION_PERMISSIONS`).** Required for all new Firefox extensions now and for new versions of existing ones later (https://mzl.la/firefox-builtin-data-consent). NZB Unity sends nothing anywhere except to the user's own downloader (see `PRIVACY.md`), so this should be `required: ["none"]`. Check that against the current docs, and against whether sending NZB URLs to a user-configured server counts.
+- **Replace HTML-string insertion in content scripts (AMO `UNSAFE_VAR_ASSIGNMENT`, 22 warnings).** Each is flagged per bundle, so the 22 come from a few sources:
+  - `Content.toast()` (`src/Content.js`, `insertAdjacentHTML(message)`): flagged in every content script. Callers pass only extension-built strings today, but switch it to `textContent` (no caller uses markup), so a site- or server-supplied string can never become HTML.
+  - `nzbfinder.content.js`: the template string that appends " NZB Unity" to `link.innerHTML` (append a text node instead), and the button's `<img>` set through `innerHTML` (build it with `createElement`).
+  - `dognzb.content.js` (tick span) and `omgwtfnzbs.content.js` (downloaded `<img>`): constant strings, but build them with `createElement` so the bundles scan clean.
+  - The other 3 are in `chunks/jsx-dev-runtime-*.js`, which is React DOM's own `innerHTML` handling and not ours. Leave them, and mention them in the AMO reviewer notes if a reviewer asks.
+- **Drop unused permissions** `webRequest` and `activeTab`: nothing in `src/` uses either (checked 2026-11-30). Store reviewers ask about unused permissions.
+- **Remove NZBGeek's dead "downloaded" icon block** (`nzbgeek.content.js`, the `nzb.success` listener): current list pages have no `details` link to prepend to, and `pics/downloaded.png` didn't load. `omgwtfnzbs.content.js` has the same pattern; check it on a live page before removing it.
+- **Add a CI workflow** running `check`, `lint`, `format:check`, `test` (the docker-dependent suites need the §4.6 services, or skip them in CI) and both builds. Today the gates only run by hand.
+- Small: remove the commented-out `// console.log('onMessage', ...)` in `background.js`.
+
 ## 4. Verification playbook
 
 ```bash
@@ -411,6 +427,8 @@ tests to a typed flavour, CI/workflow redesign, and any behaviour change not lis
 ---
 
 ## Progress log (append newest first)
+
+- **2026-11-30 — 2.2.0 submitted to AMO with 24 validator warnings (0 errors), recorded as M11.** Two manifest keys missing (`gecko.id`, `gecko.data_collection_permissions`), and 22 `UNSAFE_VAR_ASSIGNMENT` for `insertAdjacentHTML`/`innerHTML`, mostly `Content.toast()` repeated per bundle, plus 3 in React DOM. Released as-is by the owner's choice; M11 also collects the other post-2.2 leftovers from the issue-fix entry below.
 
 - **2026-11-30 — issue fixes for the 2.2 release, `81e4025`..`8e5e12b`.** Checked against live or saved pages for each site (logged-in accounts, Claude in Chrome), with as few real downloads as possible.
   - **Site adapters:** #156 Tabula Rasa reads `api_token=`; #157 altHUB reads the user ID from the page's inline script and takes a pasted API key from options (the site hides it until confirmed), with the list-page link kept in the button group; #128 NZBlife matches its absolute links after the redesign (RSS credentials, `/getnzb/` links, category column), with VIP-upsell rows left alone; #126 NZBFinder details pages skip `/browse/group/<name>` links, which were being sent as the category.
