@@ -7,7 +7,7 @@ services:
   sabnzbd:
     # https://docs.linuxserver.io/images/docker-sabnzbd/
     # API Key can be found in the SABnzbd web interface under Config > General, or in the config file after the first run.
-    container_name: sabnzbd
+    container_name: sabnzbd-nzbunity-test
     image: lscr.io/linuxserver/sabnzbd:latest
     restart: unless-stopped
     ports:
@@ -17,11 +17,11 @@ services:
     environment:
       - PUID=${UID:-1000}
       - PGID=${GID:-1000}
-    network_mode: host
+    # network_mode: host
 
   nzbget:
     # https://docs.linuxserver.io/images/docker-nzbget/
-    container_name: nzbget
+    container_name: nzbget-nzbunity-test
     image: lscr.io/linuxserver/nzbget:latest
     restart: unless-stopped
     ports:
@@ -31,4 +31,4 @@ services:
     environment:
       - PUID=${UID:-1000}
       - PGID=${GID:-1000}
-    network_mode: host
+    # network_mode: host
