@@ -235,13 +235,17 @@ section > div:has(label + select) {
 
   /* Label, input and button on one row */
   .indexer-apikey-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 24rem) auto;
+    display: flex;
     align-items: center;
-    column-gap: 0.75rem;
+    gap: 0.75rem;
+
+    label,
+    button {
+      flex: 0 0 auto;
+    }
 
     input {
-      width: 100%;
+      flex: 1 1 auto;
       min-width: 0;
     }
   }
