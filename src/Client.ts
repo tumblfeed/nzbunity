@@ -2,7 +2,6 @@ import {
   NZBAddOptions,
   NZBQueue,
   NZBQueueItem,
-  DefaultNZBQueueItem,
   type Downloader,
 } from '~/downloader';
 import { SABnzbd } from '~/downloader/SABnzbd';
@@ -36,6 +35,28 @@ export function findApiUrl(opts?: DownloaderOptions): Promise<string | null> {
   return downloaders[opts?.Type!]?.findApiUrl(opts!) ?? null;
 }
 
+// Completion tracking state, kept in session storage so it survives the MV3
+// service worker being stopped and restarted between refreshes.
+const COMPLETION_STATE_KEY = 'CompletionState';
+// How many refreshes an item that left the queue can be missing from history
+// before we give up on it (eg. it was deleted, which SABnzbd keeps no record of).
+const MAX_MISSING_CHECKS = 10;
+// How many notified ids to remember, to avoid notifying the same item twice.
+const MAX_NOTIFIED_IDS = 100;
+
+interface CompletionState {
+  // Identifies the downloader the ids belong to
+  downloader: string;
+  // Queue item ids seen on the last refresh
+  queueIds: string[];
+  // Items that left the queue but have no final status yet, id => times missing from history
+  pending: Record<string, number>;
+  // Recently notified ids, newest last
+  notified: string[];
+}
+
+export type CompletionListener = (item: NZBQueueItem, success: boolean) => void;
+
 export class Client {
   static _instance: Client | undefined;
   static getInstance() {
@@ -53,10 +74,11 @@ export class Client {
 
   _listeners: ((arg0: Client) => void)[] = [];
   _refreshing: boolean = false;
+  _lastRefreshAt: number = 0; // When the last refresh started (ms)
 
-  // Tracks queue item ids between refreshes so we can detect completions
-  _previousIds: Set<string> | undefined;
-  _completionListeners: ((item: NZBQueueItem, success: boolean) => void)[] = [];
+  _completionListeners: CompletionListener[] = [];
+  _completionState: CompletionState | undefined; // In-memory copy of the stored state
+  _completionCheck: Promise<void> = Promise.resolve(); // Serializes completion checks
 
   constructor(autoStart = true) {
     // Initialize with the active downloader
@@ -69,8 +91,6 @@ export class Client {
     this._optsWatcher = watchActiveDownloader((opts) => {
       this._syncDownloader = createDownloader(opts);
       this._downloader = Promise.resolve(this._syncDownloader);
-      // Avoid false completion notifications when switching downloaders
-      this._previousIds = undefined;
       this.refresh();
     });
 
@@ -111,9 +131,15 @@ export class Client {
    */
   async refresh() {
     this._refreshing = true;
+    this._lastRefreshAt = Date.now();
     const downloader = await this.getDownloader();
-    this._queue = await downloader?.getQueue();
-    await this.checkCompletions(downloader);
+    const queue = await downloader?.getQueue();
+    this._queue = queue;
+    // Run checks one at a time, so overlapping refreshes don't notify twice
+    this._completionCheck = this._completionCheck
+      .then(() => this.checkCompletions(downloader, queue))
+      .catch((err) => logger.error('Completion check failed', err));
+    await this._completionCheck;
     this.onRefresh();
     setTimeout(() => (this._refreshing = false), 500); // Actual refresh is too fast, so delay
   }
@@ -123,41 +149,116 @@ export class Client {
   }
 
   /**
-   * Compare the current queue against the queue from the previous refresh to
-   * detect items that have left the queue (completed or failed), then look
-   * them up in the downloader's history to determine the final status and
-   * notify any completion listeners.
+   * Refresh unless one started within `maxAgeMs`, eg. for a wake-up alarm that
+   * may fire just after the timer (or startup) already refreshed.
    */
-  async checkCompletions(downloader?: Downloader) {
-    const currentIds = new Set(this.queue.map((item) => item.id));
+  async refreshIfStale(maxAgeMs: number) {
+    if (Date.now() - this._lastRefreshAt < maxAgeMs) return;
+    await this.refresh();
+  }
 
-    // Skip the very first refresh (or a refresh right after switching
-    // downloaders) so we don't fire notifications for items that already
-    // finished before we started watching.
-    if (this._previousIds && downloader) {
-      const finishedIds = [...this._previousIds].filter((id) => !currentIds.has(id));
+  /**
+   * Compare the queue against the one from the previous refresh to find items
+   * that left it, then look those up in the downloader's history and notify
+   * completion listeners once each has a final status (Completed or Failed).
+   *
+   * Only runs while there are completion listeners, so clients that don't
+   * notify (eg. the popup) leave the shared tracking state alone.
+   */
+  async checkCompletions(downloader?: Downloader, queue?: NZBQueue) {
+    if (!downloader || !this._completionListeners.length) return;
 
-      if (finishedIds.length) {
-        const history = await downloader.getHistory().catch(() => []);
+    // A failed queue fetch comes back as an empty queue; don't mistake that
+    // for every item finishing at once.
+    if (!queue || queue.status === 'Error') return;
 
-        for (const id of finishedIds) {
-          const historyItem = history.find((item) => item.id === id);
-          const success = historyItem ? historyItem.status !== 'Failed' : true;
-          this.onCompletion(historyItem ?? { ...DefaultNZBQueueItem, id }, success);
+    const key = `${downloader.options.Type}|${downloader.options.ApiUrl}`;
+    const queueIds = queue.queue.map((item) => item.id);
+    const state = await this.loadCompletionState();
+
+    // First refresh for this downloader (or just switched downloaders): start
+    // tracking, but don't notify for things that finished before we watched.
+    if (state?.downloader !== key) {
+      await this.saveCompletionState({ downloader: key, queueIds, pending: {}, notified: [] });
+      return;
+    }
+
+    const current = new Set(queueIds);
+    const pending = { ...state.pending };
+    const notified = [...state.notified];
+
+    for (const id of state.queueIds) {
+      if (!current.has(id) && !(id in pending)) pending[id] = 0;
+    }
+    // An item back in the queue (eg. retried) is no longer finished
+    for (const id of Object.keys(pending)) {
+      if (current.has(id)) delete pending[id];
+    }
+
+    if (Object.keys(pending).length) {
+      const history = await downloader.getHistory().catch(() => []);
+
+      for (const id of Object.keys(pending)) {
+        const item = history.find((h) => h.id === id);
+
+        if (!item) {
+          // Not in history (yet); give up after a while
+          if (++pending[id] >= MAX_MISSING_CHECKS) delete pending[id];
+          continue;
+        }
+
+        pending[id] = 0;
+
+        switch (item.status) {
+          case 'Completed':
+          case 'Failed':
+            delete pending[id];
+            if (!notified.includes(id)) {
+              notified.push(id);
+              this.onCompletion(item, item.status === 'Completed');
+            }
+            break;
+          case 'Deleted':
+            // Removed by the user or the downloader, nothing to tell anyone
+            delete pending[id];
+            break;
+          default:
+          // Still post-processing (verifying, repairing, extracting...), check again next time
         }
       }
     }
 
-    this._previousIds = currentIds;
+    await this.saveCompletionState({
+      downloader: key,
+      queueIds,
+      pending,
+      notified: notified.slice(-MAX_NOTIFIED_IDS),
+    });
+  }
+
+  async loadCompletionState(): Promise<CompletionState | undefined> {
+    if (!this._completionState && browser.storage?.session) {
+      const stored = await browser.storage.session.get(COMPLETION_STATE_KEY);
+      this._completionState = stored[COMPLETION_STATE_KEY] as CompletionState | undefined;
+    }
+    return this._completionState;
+  }
+
+  async saveCompletionState(state: CompletionState) {
+    this._completionState = state;
+    // Falls back to memory only where session storage is unavailable
+    await browser.storage?.session?.set({ [COMPLETION_STATE_KEY]: state });
   }
 
   // Refresh timer
 
   async start(overrideInterval?: number) {
     console.debug(`[Client] Starting refresh timer on ${globalThis.location.href}`);
-    // TODO: Switch to alarms
-    // Stop any existing interval
+    // Stop any existing interval. Note the timer only runs while this context is
+    // alive; the background also schedules an alarm to wake it (see background.ts)
     this.stop();
+    // Starting counts as refreshing, so a wake-up alarm doesn't refresh again
+    this._lastRefreshAt = Date.now();
 
     if (overrideInterval) {
       // Use the override interval if provided
@@ -195,11 +296,11 @@ export class Client {
 
   // Completion listeners (fired when a queue item finishes downloading)
 
-  addCompletionListener(listener: (item: NZBQueueItem, success: boolean) => void) {
+  addCompletionListener(listener: CompletionListener) {
     this._completionListeners.push(listener);
   }
 
-  removeCompletionListener(listener: (item: NZBQueueItem, success: boolean) => void) {
+  removeCompletionListener(listener: CompletionListener) {
     this._completionListeners = this._completionListeners.filter((l) => l !== listener);
   }
 
@@ -269,7 +370,14 @@ export class Client {
       url = url.replace(/\/(api|jsonrpc).*$/, '');
     }
 
-    if (url) globalThis.open(url, '_blank');
+    if (!url) return;
+
+    // MV3 service workers have no window.open
+    if (browser.tabs?.create) {
+      browser.tabs.create({ url });
+    } else {
+      globalThis.open(url, '_blank');
+    }
   }
 
   /**

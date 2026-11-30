@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Client } from '../Client';
 import {
   Downloader,
@@ -94,6 +94,11 @@ function makeClient(): { client: Client; downloader: FakeDownloader } {
 }
 
 describe('Client completion detection', () => {
+  beforeEach(async () => {
+    // Completion state persists in session storage, don't leak it between tests
+    await browser.storage.session.clear();
+  });
+
   it('does not fire completion listeners on the very first refresh', async () => {
     const { client, downloader } = makeClient();
     downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
@@ -147,7 +152,7 @@ describe('Client completion detection', () => {
     );
   });
 
-  it('assumes success when the finished item has no matching history entry', async () => {
+  it('waits for a history entry, then gives up quietly if none appears', async () => {
     const { client, downloader } = makeClient();
     const listener = vi.fn();
     client.addCompletionListener(listener);
@@ -156,11 +161,181 @@ describe('Client completion detection', () => {
     await client.refresh();
 
     downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
-    downloader.historyResult = []; // Downloader has no history support / entry missing
+    downloader.historyResult = []; // eg. deleted in SABnzbd, which keeps no history of it
+    for (let i = 0; i < 10; i++) await client.refresh();
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(client._completionState?.pending).toEqual({});
+  });
+
+  it('notifies when a missing history entry shows up later', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
     await client.refresh();
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }), true);
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    await client.refresh();
+    expect(listener).not.toHaveBeenCalled();
+
+    downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await client.refresh();
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('waits for post-processing to finish before notifying', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    downloader.historyResult = [makeItem('1', { status: 'Extracting' })];
+    for (let i = 0; i < 15; i++) await client.refresh(); // Longer than the missing limit
+    expect(listener).not.toHaveBeenCalled();
+
+    downloader.historyResult = [
+      makeItem('1', { status: 'Failed', message: 'Unpacking failed' }),
+    ];
+    await client.refresh();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '1', message: 'Unpacking failed' }),
+      false,
+    );
+  });
+
+  it('does not notify for deleted items', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    downloader.historyResult = [makeItem('1', { status: 'Deleted' })];
+    await client.refresh();
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(client._completionState?.pending).toEqual({});
+  });
+
+  it('ignores a failed queue fetch instead of treating everything as finished', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1'), makeItem('2')] };
+    await client.refresh();
+
+    // Downloader unreachable: getQueue reports an error with an empty queue
+    downloader.queueResult = { ...DefaultNZBQueue, status: 'Error', queue: [] };
+    await client.refresh();
+
+    // Back again, nothing changed
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1'), makeItem('2')] };
+    await client.refresh();
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('notifies only once when refreshes overlap', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await Promise.all([client.refresh(), client.refresh(), client.refresh()]);
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('notifies only once if a finished item briefly reappears', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await client.refresh();
+
+    // A stale queue snapshot still containing the item, then gone again
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    await client.refresh();
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('keeps tracking across a restart (service worker stopped)', async () => {
+    const first = makeClient();
+    first.client.addCompletionListener(vi.fn());
+    first.downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await first.client.refresh();
+
+    // A new instance, as when the background service worker starts again
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await client.refresh();
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('leaves tracking alone in clients without completion listeners', async () => {
+    const background = makeClient();
+    const listener = vi.fn();
+    background.client.addCompletionListener(listener);
+    background.downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await background.client.refresh();
+
+    // eg. the popup, refreshing with its own client while the item finishes
+    const popup = makeClient();
+    popup.downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    popup.downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await popup.client.refresh();
+
+    background.downloader.queueResult = { ...DefaultNZBQueue, queue: [] };
+    background.downloader.historyResult = [makeItem('1', { status: 'Completed' })];
+    await background.client.refresh();
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('starts over without notifying after switching downloaders', async () => {
+    const { client, downloader } = makeClient();
+    const listener = vi.fn();
+    client.addCompletionListener(listener);
+
+    downloader.queueResult = { ...DefaultNZBQueue, queue: [makeItem('1')] };
+    await client.refresh();
+
+    const other = new FakeDownloader({
+      Type: DownloaderType.NZBGet,
+      ApiUrl: 'http://other/jsonrpc',
+    } as DownloaderOptions);
+    other.queueResult = { ...DefaultNZBQueue, queue: [] };
+    other.historyResult = [makeItem('1', { status: 'Completed' })];
+    client._downloader = Promise.resolve(other);
+    await client.refresh();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('does not fire for items still present in the queue', async () => {
@@ -238,5 +413,20 @@ describe('Client completion detection', () => {
     await client.refresh();
 
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('Client.refreshIfStale', () => {
+  it('skips the refresh when one started recently', async () => {
+    const { client, downloader } = makeClient();
+    const getQueue = vi.spyOn(downloader, 'getQueue');
+
+    await client.refresh();
+    await client.refreshIfStale(5000);
+    expect(getQueue).toHaveBeenCalledTimes(1);
+
+    client._lastRefreshAt = Date.now() - 6000;
+    await client.refreshIfStale(5000);
+    expect(getQueue).toHaveBeenCalledTimes(2);
   });
 });

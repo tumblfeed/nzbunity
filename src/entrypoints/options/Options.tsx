@@ -17,6 +17,7 @@ import {
   type IndexerOptions,
 } from '~/store';
 import { Megabyte, trunc, debounce } from '~/utils';
+import { showTestNotification } from '~/notifications';
 import DownloaderForm from './DownloaderForm';
 import './Options.css';
 
@@ -282,7 +283,7 @@ function Options() {
           </select>
         </div>
 
-        <div>
+        <div className="with-action">
           <label>
             <input
               type="checkbox"
@@ -292,6 +293,16 @@ function Options() {
             />
             Show a browser notification when a download completes or fails
           </label>
+          <button
+            disabled={!(options?.EnableNotifications ?? DefaultOptions.EnableNotifications)}
+            onClick={() =>
+              showTestNotification().catch((err) =>
+                logger.error('Test notification failed', err),
+              )
+            }
+          >
+            Test
+          </button>
         </div>
 
         <div>

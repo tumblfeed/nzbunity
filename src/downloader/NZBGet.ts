@@ -43,21 +43,31 @@ const NZBGET_STATUS_REASONS: Record<string, string> = {
   SPACE: 'Not enough disk space',
   PASSWORD: 'Archive is password protected',
   DAMAGED: 'Downloaded files are damaged',
-  BADPARENT: 'A duplicate/parent item failed',
+  REPAIRABLE: 'Files are damaged but repairable',
+  SCAN: 'NZB file could not be read',
+  FETCH: 'NZB file could not be fetched',
+  BAD: 'Marked as bad',
 };
+
+// Warnings that don't mean the download itself went wrong
+const NZBGET_OK_WARNINGS = ['SCRIPT'];
 
 function describeNzbgetHistoryStatus(rawStatus: string): {
   status: string;
   message?: string;
 } {
-  const [kind, reason] = rawStatus.split('/');
-  const success = /^success/i.test(kind);
+  const [kind = '', reason = ''] = rawStatus.toUpperCase().split('/');
 
-  if (success) return { status: 'Completed' };
+  if (kind === 'SUCCESS') return { status: 'Completed' };
+  // Deleted manually, or as a duplicate; not something to notify about
+  if (kind === 'DELETED') return { status: 'Deleted' };
+  if (kind === 'WARNING' && NZBGET_OK_WARNINGS.includes(reason)) {
+    return { status: 'Completed' };
+  }
 
   const message = reason
-    ? (NZBGET_STATUS_REASONS[reason.toUpperCase()] ?? `${ucFirst(kind)}: ${reason}`)
-    : ucFirst(kind);
+    ? (NZBGET_STATUS_REASONS[reason] ?? `${ucFirst(kind)}: ${reason}`)
+    : ucFirst(kind) || undefined;
 
   return { status: 'Failed', message };
 }
