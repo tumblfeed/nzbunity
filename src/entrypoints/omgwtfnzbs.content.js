@@ -13,6 +13,14 @@ class OmgwtfnzbsContent extends Content {
     return 'omgwtfnzbs';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['uid', 'apikey'];
+  }
+
   get uid() {
     // Username is in an html comment that looks like:
     // <!---<extention_user>somebody</extention_user>-->

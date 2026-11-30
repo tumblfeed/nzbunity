@@ -78,6 +78,29 @@ export class Content {
   }
 
   /**
+   * Credentials this site's download URLs are built with. They're checked before
+   * anything is sent, so a missing one (logged out, or the site changed) shows a
+   * message instead of handing the downloader a broken URL it retries forever.
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return [];
+  }
+
+  /**
+   * Names of required credentials that are missing.
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  missingCredentials() {
+    return this.requiredCredentials.filter((name) => {
+      const value = this[name];
+      return !value || value === 'undefined' || value === 'null';
+    });
+  }
+
+  _credentialsToastAt = 0;
+
+  /**
    * Given an ID, returns the URL to fetch the NZB file,
    * typically passed to the downloader on link click.
    * eg. `${window.location.origin}/download/${id}`
@@ -309,6 +332,20 @@ export class Content {
    * @returns {Promise<NZBAddUrlResult>}
    */
   async addUrl(url, options) {
+    const missing = this.missingCredentials();
+    if (missing.length) {
+      const labels = missing.map((name) => (name === 'uid' ? 'user ID' : 'API key'));
+      const error = `Unable to find your ${labels.join(' and ')} for ${this.name}`;
+      console.warn(`[NZB Unity] ${error}, not sending ${url}`);
+      // One message per batch, eg. "Download selected" adds several at once
+      if (Date.now() - this._credentialsToastAt > 5000) {
+        this._credentialsToastAt = Date.now();
+        this.toast(
+          `NZB Unity: ${error}. Check that you're logged in; if you are, the site may have changed.`,
+        );
+      }
+      return { success: false, error };
+    }
     return await browser.runtime.sendMessage({
       addUrl: { url, options },
     });
@@ -449,7 +486,7 @@ export class Content {
       try {
         const results = await this.addUrlsFromElements(els, getId, getCategory);
         this.ctx.setTimeout(() => {
-          if (results.every((r) => r)) {
+          if (results.every((r) => r?.success)) {
             notifyEl.dispatchEvent(new Event('nzb.success'));
           } else {
             notifyEl.dispatchEvent(new Event('nzb.failure'));

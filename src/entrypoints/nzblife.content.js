@@ -12,6 +12,14 @@ class NZBLifeContent extends Content {
     return 'nzblife';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['uid', 'apikey'];
+  }
+
   get useLightTheme() {
     return true;
   }

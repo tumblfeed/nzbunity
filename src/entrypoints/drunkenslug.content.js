@@ -12,6 +12,14 @@ class DrunkenSlugContent extends Content {
     return 'drunkenslug';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['uid', 'apikey'];
+  }
+
   profileContent = '';
 
   get isDetail() {

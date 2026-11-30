@@ -12,6 +12,14 @@ class GingaDaddyContent extends Content {
     return 'gingadaddy';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['uid', 'apikey'];
+  }
+
   profileContent = '';
 
   get isDetail() {

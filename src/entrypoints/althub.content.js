@@ -12,6 +12,14 @@ class AlthubContent extends Content {
     return 'althub';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['uid', 'apikey'];
+  }
+
   get uid() {
     const [, uid] =
       document

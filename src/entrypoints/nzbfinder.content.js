@@ -16,6 +16,14 @@ class NZBFinderContent extends Content {
     return 'nzbfinder';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['apikey'];
+  }
+
   get isDetail() {
     return window.location.pathname.startsWith('/details');
   }

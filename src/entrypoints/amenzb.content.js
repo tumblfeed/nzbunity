@@ -14,6 +14,14 @@ class AmenzbContent extends Content {
     return 'amenzb';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['apikey'];
+  }
+
   /** @override */
   get isList() {
     return document.querySelectorAll('a[href*="/download/"]').length > 1;

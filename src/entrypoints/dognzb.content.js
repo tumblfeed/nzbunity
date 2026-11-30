@@ -12,6 +12,14 @@ class DognzbContent extends Content {
     return 'dognzb';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['apikey'];
+  }
+
   get useLightTheme() {
     return true;
   }

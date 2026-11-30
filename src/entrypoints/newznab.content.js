@@ -20,6 +20,15 @@ class NewznabContent extends Content {
     return 'newznab';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    // The newznab API's t=get only needs the key; i= is for RSS
+    return ['apikey'];
+  }
+
   get uid() {
     return document.querySelector('[name="UID" i]')?.getAttribute('value') ?? '';
   }

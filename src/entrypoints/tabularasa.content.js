@@ -12,6 +12,14 @@ class TabulaRasaContent extends Content {
     return 'tabularasa';
   }
 
+  /**
+   * @override
+   * @returns {Array<'uid' | 'apikey'>}
+   */
+  get requiredCredentials() {
+    return ['apikey'];
+  }
+
   profileContent = '';
 
   get useLightTheme() {
