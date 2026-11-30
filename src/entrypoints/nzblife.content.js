@@ -24,16 +24,33 @@ class NZBLifeContent extends Content {
     return true;
   }
 
-  get uid() {
+  // The site's links became absolute in its redesign, so match on path, not prefix
+  get rssParams() {
     const rssUrl =
-      document.querySelector('link[href^="/rss"]')?.getAttribute('href') || '';
-    return new URL(rssUrl, window.location.origin).searchParams.get('i') || '';
+      document
+        .querySelector('link[type="application/rss+xml"][href*="/rss?"]')
+        ?.getAttribute('href') || '';
+    return new URL(rssUrl, window.location.origin).searchParams;
+  }
+
+  get uid() {
+    return this.rssParams.get('i') || '';
   }
 
   get apikey() {
-    const rssUrl =
-      document.querySelector('link[href^="/rss"]')?.getAttribute('href') || '';
-    return new URL(rssUrl, window.location.origin).searchParams.get('r') || '';
+    return this.rssParams.get('r') || '';
+  }
+
+  /**
+   * Main category from a row's category link, eg. "Browse Movies > Foreign" => "Movies"
+   * @param {Element} el Any element in the row
+   */
+  getRowCategory(el) {
+    const catLink = /** @type {HTMLElement | null | undefined} */ (
+      el.closest('.row')?.querySelector('.category-col a, a[href*="/browse?t"]')
+    );
+    const title = catLink?.dataset.originalTitle || catLink?.getAttribute('title') || '';
+    return title.replace(/^Browse /, '').match(/^(\w+)/)?.[1] ?? '';
   }
 
   getNzbUrl(id) {
@@ -48,18 +65,14 @@ class NZBLifeContent extends Content {
   }
 
   initializeLinks = () => {
-    // Create direct download links on individual items
-    for (const el of document.querySelectorAll('a[href^="/getnzb/"]')) {
+    // Create direct download links on individual items. Accounts without VIP get
+    // a "Get VIP" link instead of a download link, so those rows get nothing.
+    for (const el of document.querySelectorAll('a[href*="/getnzb/"]')) {
       const a = el;
       const [, id] = a.href.match(/\/getnzb\/(\w+)/i) ?? [, ''];
       const url = this.getNzbUrl(id);
 
-      // Get the category
-      const [, category] = a
-        .closest('.row')
-        ?.querySelector('[href^="/browse?t"]')
-        ?.dataset.originalTitle?.replace(/^Browse /, '')
-        .match(/^(\w+)/) ?? [, ''];
+      const category = this.getRowCategory(a);
       if (this.replaceLinks) {
         this.bindAddUrl(a, url, category);
       } else {
@@ -108,13 +121,8 @@ class NZBLifeContent extends Content {
           // Get the ID from each checkbox
           (el) => el.value,
 
-          // Get the category from the checkbox
-          (el) =>
-            el
-              .closest('.row')
-              ?.querySelector('[href^="/browse?t"]')
-              ?.getAttribute('title')
-              ?.replace(/^Browse /, '') ?? '',
+          // Get the category from the checkbox's row
+          (el) => this.getRowCategory(el),
         );
       });
       el.closest('.nzb_multi_operations')?.prepend(button);
