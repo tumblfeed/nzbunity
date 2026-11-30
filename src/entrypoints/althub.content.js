@@ -90,9 +90,8 @@ class AlthubContent extends Content {
             category,
             linkOptions: {
               styles: {
-                position: 'absolute',
-                right: '-5px',
-                top: '0',
+                alignSelf: 'center',
+                paddingRight: '.25rem',
               },
             },
           });
