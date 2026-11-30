@@ -186,7 +186,7 @@ function Options() {
             add 1-click download buttons to any site that uses Newznab, but there are many
             and they change often, so 1-click functionality must be activated manually on
             each page load using a configurable browser hotkey -{' '}
-            <strong>Alt-Shift-N</strong> by default.
+            <strong>Alt-Shift-Z</strong> by default.
           </p>
           <p>
             The following Newznab sites will be automatically enabled with the 1-click
