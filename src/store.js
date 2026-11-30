@@ -233,12 +233,12 @@ export async function getDefaultDownloader() {
 export async function updateIndexers() {
   const options = await getOptionsRaw();
 
-  // Only update if there are no indexers or the version has changed
-  if (
-    Object.keys(options.Indexers).length === 0 ||
-    options.Version !== manifest().version
-  ) {
-    await setOptions({ Indexers: mergeIndexers(options.Indexers) });
+  // Bring stored indexers in line with DefaultIndexers (new sites, new settings,
+  // renamed sites) whenever they differ, not just when the version changes, so a
+  // change to the defaults doesn't depend on a version bump to reach users
+  const indexers = mergeIndexers(options.Indexers);
+  if (JSON.stringify(indexers) !== JSON.stringify(options.Indexers)) {
+    await setOptions({ Indexers: indexers });
   }
 }
 

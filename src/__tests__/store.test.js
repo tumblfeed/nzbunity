@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DefaultOptions,
   DefaultDownloaderOptions,
@@ -220,6 +220,27 @@ describe('indexers', () => {
     expect(updated.althub.Enabled).toBe(true);
   });
 
+  it('picks up new default settings without a version change', async () => {
+    await storageArea.clear();
+    await getIndexers(); // Initialize, then store althub as it was before ApiKey existed
+    await storageArea.set({
+      Indexers: { althub: { Display: 'altHUB', Enabled: false } },
+    });
+
+    const indexers = await getIndexers();
+    expect(indexers.althub).toEqual({ Display: 'altHUB', Enabled: false, ApiKey: '' });
+    expect(Object.keys(indexers)).toEqual(Object.keys(DefaultIndexers));
+  });
+
+  it('does not write when the stored indexers are already current', async () => {
+    await storageArea.clear();
+    await getIndexers();
+    const set = vi.spyOn(storageArea, 'set');
+    await getIndexers();
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+  });
+
   it('drops sites that are no longer in the defaults', () => {
     const merged = mergeIndexers({ gone: { Display: 'Gone', Enabled: true } });
     expect(merged).not.toHaveProperty('gone');
@@ -342,9 +363,14 @@ describe('migrations', () => {
     await storageArea.set(optionsV1);
     await migrateV1();
 
-    // Check migrated options are correct
+    // Check migrated options are correct; indexers are then brought in line with
+    // the current DefaultIndexers, keeping settings for sites that still exist
     const options = await getOptions();
-    expect(options).toEqual(await translateV1(optionsV1));
+    const translated = await translateV1(optionsV1);
+    expect(options).toEqual({
+      ...translated,
+      Indexers: mergeIndexers(translated.Indexers),
+    });
 
     // Clean up
     await storageArea.clear();
