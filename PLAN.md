@@ -302,7 +302,9 @@ Verification for this step:
 
 ---
 
-### M11 — Post-2.2 should-do (AMO validation warnings and release leftovers)
+### M11 — Post-2.2 should-do (AMO validation warnings and release leftovers) — **mostly done in 2.2.1 (2026-12-01)**
+
+Done in 2.2.1: the Firefox add-on ID and `data_collection_permissions`, the HTML-string insertions, the permission trim, and the dependency alerts. Still open: NZBGeek's dead icon block, CI, and the commented `console.log`.
 
 2.2.0 shipped with these (owner's call, 2026-11-30). None block signing today; the first two will. AMO's validator gave 24 warnings, 0 errors on `nzbunity-2.2.0-firefox.zip`.
 
@@ -313,7 +315,7 @@ Verification for this step:
   - `nzbfinder.content.js`: the template string that appends " NZB Unity" to `link.innerHTML` (append a text node instead), and the button's `<img>` set through `innerHTML` (build it with `createElement`).
   - `dognzb.content.js` (tick span) and `omgwtfnzbs.content.js` (downloaded `<img>`): constant strings, but build them with `createElement` so the bundles scan clean.
   - The other 3 are in `chunks/jsx-dev-runtime-*.js`, which is React DOM's own `innerHTML` handling and not ours. Leave them, and mention them in the AMO reviewer notes if a reviewer asks.
-- **Drop unused permissions** `webRequest` and `activeTab`: nothing in `src/` uses either (checked 2026-11-30). Store reviewers ask about unused permissions.
+- **Drop unused permissions** — done in 2.2.1, after the Chrome Web Store rejected 2.2.0 for requesting `tabs` without using it. Dropped `tabs` (`tabs.create` needs no permission) and `webRequest`. **`activeTab` stays**: the 2026-11-30 note calling it unused was wrong. The `activate-newznab` keyboard command uses `scripting.executeScript` and `insertCSS` on the current tab, and pressing an extension's command is what grants `activeTab` for that tab.
 - **Remove NZBGeek's dead "downloaded" icon block** (`nzbgeek.content.js`, the `nzb.success` listener): current list pages have no `details` link to prepend to, and `pics/downloaded.png` didn't load. `omgwtfnzbs.content.js` has the same pattern; check it on a live page before removing it.
 - **Add a CI workflow** running `check`, `lint`, `format:check`, `test` (the docker-dependent suites need the §4.6 services, or skip them in CI) and both builds. Today the gates only run by hand.
 - **Clear the Dependabot alerts** (https://github.com/tumblfeed/nzbunity/security/dependabot). `gh` can't list them without the `admin:repo_hook` scope, so this list comes from `npm audit` on the 2.2.0 lockfile (2026-11-30): 5 findings, 1 high and 4 moderate, **all in dev dependencies**. None reach the shipped extension, whose only runtime deps are `react`, `react-dom`, `react-icons` and `react-tooltip`.
@@ -431,6 +433,15 @@ tests to a typed flavour, CI/workflow redesign, and any behaviour change not lis
 ---
 
 ## Progress log (append newest first)
+
+- **2026-12-01 — 2.2.1 on branch `2.2.1`: store fixes (M11).** The Chrome Web Store rejected 2.2.0 for requesting `tabs` without using it.
+  - **Permissions:** now `activeTab`, `alarms`, `notifications`, `scripting`, `storage`.
+  - **Firefox only:** the manifest gains `browser_specific_settings.gecko` with the listing's ID and `data_collection_permissions: { required: ['none'] }`. `wxt.config.js`'s `manifest` is now a function of `browser`, so the Chrome manifest is unchanged apart from the permissions.
+  - **HTML strings:** `Content.toast()` sets `textContent`, and NZBFinder, DOGnzb and omgwtfnzbs build their elements with `createElement`. Grepping the Firefox bundles afterwards finds HTML assignments only in React DOM's chunk.
+  - **Dependencies:** `npm audit fix` gives `happy-dom` 21.0.4, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1 and `minimatch` 11.0.10, and `npm audit` now reports 0.
+  - **Version:** 2.2.1.
+  - **Checks:** `check`, `lint`, `format:check`, 99/99 tests (with both §4.6 containers up), `build`, `build:firefox` and `zip:all` all green.
+  - **Not done here:** Mozilla's `addons-linter` on the new zip (`npx` download was blocked in the session), so confirm the AMO warnings are gone at upload. The content-script changes haven't been checked in a browser.
 
 - **2026-11-30 — 2.2.0 submitted to AMO with 24 validator warnings (0 errors), recorded as M11.** Two manifest keys missing (`gecko.id`, `gecko.data_collection_permissions`), and 22 `UNSAFE_VAR_ASSIGNMENT` for `insertAdjacentHTML`/`innerHTML`, mostly `Content.toast()` repeated per bundle, plus 3 in React DOM. Released as-is by the owner's choice; M11 also collects the other post-2.2 leftovers from the issue-fix entry below.
 
