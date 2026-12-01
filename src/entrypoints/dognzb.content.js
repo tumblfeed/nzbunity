@@ -144,10 +144,11 @@ class DognzbContent extends Content {
         },
       });
       link.addEventListener('nzb.success', (e) => {
-        link.insertAdjacentHTML(
-          'afterend',
-          '<span class="dog-icon-tick" style="margin-left:4px;" title="Added"></span>',
-        );
+        const tick = document.createElement('span');
+        tick.className = 'dog-icon-tick';
+        tick.style.marginLeft = '4px';
+        tick.title = 'Added';
+        link.insertAdjacentElement('afterend', tick);
       });
       if (this.replaceLinks) {
         a.replaceWith(link);

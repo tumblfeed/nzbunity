@@ -110,7 +110,7 @@ class NZBFinderContent extends Content {
         a.insertAdjacentElement('beforebegin', link);
         if (a.parentElement?.id === 'buttongroup') {
           // Info tab, side
-          link.innerHTML = `${link.innerHTML} NZB Unity`;
+          link.append(' NZB Unity');
           Object.assign(link.style, {
             backgroundPosition: '18px center',
             display: '',
@@ -191,7 +191,11 @@ class NZBFinderContent extends Content {
       const button = this.createButton({
         className: 'NZBUnityButton-custom',
       });
-      button.innerHTML = `<img src="${icon_nzb_32_green}" class="w-5 h-5" style="margin-right: 4px;">`;
+      const img = document.createElement('img');
+      img.src = icon_nzb_32_green;
+      img.className = 'w-5 h-5';
+      img.style.marginRight = '4px';
+      button.replaceChildren(img);
       button.classList.add(...el.classList.values());
       button.addEventListener('click', async (e) => {
         e.preventDefault();

@@ -311,13 +311,14 @@ export class Content {
   /**
    * Display a toast message on the page.
    * Useful for notifications that don't need to be desktop notifications.
+   * The message is plain text, never HTML.
    * @param {string} message
    * @param {number} [duration]
    */
   toast(message, duration = 5000) {
     const toast = document.createElement('div');
     toast.classList.add('NZBUnityToast');
-    toast.insertAdjacentHTML('beforeend', message);
+    toast.textContent = message;
     document.body.appendChild(toast);
     if (duration > 0) {
       this.ctx.setTimeout(() => {

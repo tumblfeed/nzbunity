@@ -83,13 +83,12 @@ class OmgwtfnzbsContent extends Content {
         },
       });
       link.addEventListener('nzb.success', (e) => {
-        link
-          .closest('tr')
-          ?.querySelector('a[href*="details"]')
-          ?.insertAdjacentHTML(
-            'afterbegin',
-            '<img src="pics/downloaded.png" class="hastip" title="" style="width:13px;margin-right:.25em;" border="0">',
-          );
+        const img = document.createElement('img');
+        img.src = 'pics/downloaded.png';
+        img.className = 'hastip';
+        img.style.width = '13px';
+        img.style.marginRight = '.25em';
+        link.closest('tr')?.querySelector('a[href*="details"]')?.prepend(img);
       });
       if (this.replaceLinks) {
         a.replaceWith(link);
