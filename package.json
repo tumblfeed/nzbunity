@@ -27,6 +27,7 @@
     "zip:firefox": "wxt zip -b firefox",
     "zip:all": "wxt zip --sources && wxt zip -b firefox",
     "lint": "eslint .",
+    "lint:firefox": "wxt build -b firefox && addons-linter .output/firefox-mv2",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "tsc --noEmit -p jsconfig.json",
@@ -47,6 +48,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@wxt-dev/module-react": "^1.2.2",
+    "addons-linter": "^10.17.0",
     "eslint": "^10.13.0",
     "eslint-plugin-import-x": "^4.17.1",
     "globals": "^17.13.0",

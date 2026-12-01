@@ -96,6 +96,7 @@ NZB Unity is built using WXT [https://wxt.dev/](https://wxt.dev/) and the WXT CL
 1. `npm ci`
 1. `npm run dev` -- Start a browser session with the extension loaded. This will also watch for changes in the source files and automatically rebuilds the extension and hot-reloads the changes.
 1. After any changes, make sure `npm run test` passes and `npm run build` completes successfully, and that `npm run lint`, `npm run format:check` and `npm run check` report no problems.
+1. Before a release, `npm run lint:firefox` builds the Firefox extension and runs Mozilla's `addons-linter` on it (the same checks as an AMO upload). Its 3 `UNSAFE_VAR_ASSIGNMENT` warnings in the React chunk are React DOM's own code and expected.
 1. Check `package.json` for commands.
 
 Directories:

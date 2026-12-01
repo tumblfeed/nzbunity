@@ -441,7 +441,8 @@ tests to a typed flavour, CI/workflow redesign, and any behaviour change not lis
   - **Dependencies:** `npm audit fix` gives `happy-dom` 21.0.4, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1 and `minimatch` 11.0.10, and `npm audit` now reports 0.
   - **Version:** 2.2.1.
   - **Checks:** `check`, `lint`, `format:check`, 99/99 tests (with both §4.6 containers up), `build`, `build:firefox` and `zip:all` all green.
-  - **Not done here:** Mozilla's `addons-linter` on the new zip (`npx` download was blocked in the session), so confirm the AMO warnings are gone at upload. The content-script changes haven't been checked in a browser.
+  - **AMO lint:** `addons-linter` is now a dev dependency, run with `npm run lint:firefox` (builds Firefox, then lints `.output/firefox-mv2`). The result on 2.2.1 is 0 errors and 3 warnings, all `UNSAFE_VAR_ASSIGNMENT` in React DOM's chunk; 2.2.0 had 24 at upload.
+  - **Browser check:** with the dev build, NZBFinder's details-page " NZB Unity" label and its list-page bulk button (one `<img>`) render as before. DOGnzb and omgwtfnzbs only add their icons after a successful add, so they weren't exercised.
 
 - **2026-11-30 — 2.2.0 submitted to AMO with 24 validator warnings (0 errors), recorded as M11.** Two manifest keys missing (`gecko.id`, `gecko.data_collection_permissions`), and 22 `UNSAFE_VAR_ASSIGNMENT` for `insertAdjacentHTML`/`innerHTML`, mostly `Content.toast()` repeated per bundle, plus 3 in React DOM. Released as-is by the owner's choice; M11 also collects the other post-2.2 leftovers from the issue-fix entry below.
 
