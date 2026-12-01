@@ -11,19 +11,21 @@ export default defineConfig({
     // build the extension; keep them out of the store source zip.
     excludeSources: ['test/**'],
   },
-  manifest: {
-    permissions: [
-      // "<all_urls>",
-      'activeTab',
-      'alarms',
-      'notifications',
-      'scripting',
-      'storage',
-      'tabs',
-      'webRequest',
-
-      // "webRequestBlocking",
-    ],
+  manifest: ({ browser }) => ({
+    // Only what the code uses; stores reject unused permissions. activeTab +
+    // scripting inject the Newznab script from the keyboard command;
+    // tabs.create (open web UI) needs no permission.
+    permissions: ['activeTab', 'alarms', 'notifications', 'scripting', 'storage'],
+    ...(browser === 'firefox' && {
+      browser_specific_settings: {
+        gecko: {
+          // The ID AMO assigned to the existing listing; don't change it.
+          id: '{96586e48-b9a2-45dd-b1a1-54fa85a97c91}',
+          // Nothing is collected or sent anywhere but the user's own downloader.
+          data_collection_permissions: { required: ['none'] },
+        },
+      },
+    }),
     commands: {
       _execute_action: {
         description: 'Open the popup',
@@ -45,5 +47,5 @@ export default defineConfig({
         },
       },
     },
-  },
+  }),
 });
